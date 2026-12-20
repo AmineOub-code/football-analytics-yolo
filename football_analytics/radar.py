@@ -107,8 +107,8 @@ def draw_radar(
     pitch = pitch or PitchConfig()
     radar = pitch_img.copy()
     positions_m = np.asarray(positions_m, dtype=np.float32).reshape(-1, 2)
-    radius = max(3, round(scale * 1.1))
-    outline = max(1, round(scale / 4))
+    radius = max(4, round(scale * 1.5))
+    outline = max(1, round(scale / 3))
     h, w = radar.shape[:2]
 
     for (x, y), color in zip(positions_m, colors_bgr):
@@ -117,7 +117,8 @@ def draw_radar(
         px, py = _to_px(float(x), float(y), scale, padding)
         px, py = int(np.clip(px, 0, w - 1)), int(np.clip(py, 0, h - 1))
         cv2.circle(radar, (px, py), radius, tuple(int(c) for c in color), -1, cv2.LINE_AA)
-        cv2.circle(radar, (px, py), radius, (255, 255, 255), outline, cv2.LINE_AA)
+        # dark outline: keeps light kits (white, lime) readable on the green pitch
+        cv2.circle(radar, (px, py), radius, (20, 20, 20), outline, cv2.LINE_AA)
 
     if ball_m is not None:
         ball_m = np.asarray(ball_m, dtype=np.float32).reshape(-1)

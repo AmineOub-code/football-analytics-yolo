@@ -27,11 +27,12 @@ def draw_ellipse(frame: np.ndarray, box: np.ndarray, color: Color, label: str | 
         0.0, -45, 235, color, 2, cv2.LINE_AA,
     )
     if label:
-        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+        scale = 0.45 * max(frame.shape[1] / 1280.0, 0.8)
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
         rx1, ry1 = xc - tw // 2 - 4, y2 + 6
         cv2.rectangle(frame, (rx1, ry1), (rx1 + tw + 8, ry1 + th + 6), color, cv2.FILLED)
         cv2.putText(frame, label, (rx1 + 4, ry1 + th + 2), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.45, _text_color(color), 1, cv2.LINE_AA)
+                    scale, _text_color(color), 1, cv2.LINE_AA)
 
 
 def draw_triangle(frame: np.ndarray, box: np.ndarray, color: Color, size: int = 10) -> None:
@@ -43,24 +44,35 @@ def draw_triangle(frame: np.ndarray, box: np.ndarray, color: Color, size: int = 
 
 
 def draw_possession(frame: np.ndarray, possession: dict[int, float], team_colors: list[Color]) -> None:
-    if not possession:
+    """Dark semi-transparent panel, readable whatever the jersey colours are.
+
+    Every known team gets a row (0% included), scaled to the frame width.
+    """
+    teams = sorted(set(range(len(team_colors))) | set(possession))
+    if not possession or not teams:
         return
-    x, y, w, row = 20, 20, 250, 36
-    h = 38 + row * len(possession)
+    s = max(frame.shape[1] / 1280.0, 0.6)  # scale factor: 1.0 at 720p, 1.5 at 1080p
+    x, y, w, row = int(20 * s), int(20 * s), int(260 * s), int(34 * s)
+    h = min(int(40 * s) + row * len(teams), frame.shape[0] - y)
+    w = min(w, frame.shape[1] - x)
     roi = frame[y:y + h, x:x + w]
-    white = np.full_like(roi, 255)
-    cv2.addWeighted(white, 0.7, roi, 0.3, 0, dst=roi)
-    cv2.putText(frame, "Ball possession", (x + 10, y + 24), cv2.FONT_HERSHEY_SIMPLEX,
-                0.6, (0, 0, 0), 2, cv2.LINE_AA)
-    for i, team in enumerate(sorted(possession)):
-        yy = y + 34 + i * row
+    cv2.addWeighted(np.zeros_like(roi), 0.65, roi, 0.35, 0, dst=roi)
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.putText(frame, "BALL POSSESSION", (x + int(12 * s), y + int(26 * s)), font,
+                0.55 * s, (255, 255, 255), max(int(1.5 * s), 1), cv2.LINE_AA)
+    bar_x, bar_w = x + int(110 * s), w - int(124 * s)
+    for i, team in enumerate(teams):
+        yy = y + int(40 * s) + i * row
         color = team_colors[team] if 0 <= team < len(team_colors) else (128, 128, 128)
-        pct = possession[team]
-        cv2.rectangle(frame, (x + 10, yy + 4), (x + 30, yy + 30), color, cv2.FILLED)
-        cv2.putText(frame, f"Team {team + 1}: {pct:.0f}%", (x + 40, yy + 16),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1, cv2.LINE_AA)
-        bar = int((w - 50) * pct / 100.0)
-        cv2.rectangle(frame, (x + 40, yy + 22), (x + 40 + bar, yy + 30), color, cv2.FILLED)
+        pct = possession.get(team, 0.0)
+        cv2.circle(frame, (x + int(20 * s), yy + int(10 * s)), int(8 * s), color, cv2.FILLED, cv2.LINE_AA)
+        cv2.circle(frame, (x + int(20 * s), yy + int(10 * s)), int(8 * s), (255, 255, 255), 1, cv2.LINE_AA)
+        cv2.putText(frame, f"T{team + 1} {pct:3.0f}%", (x + int(34 * s), yy + int(16 * s)), font,
+                    0.5 * s, (255, 255, 255), max(int(s), 1), cv2.LINE_AA)
+        cv2.rectangle(frame, (bar_x, yy + int(4 * s)), (bar_x + bar_w, yy + int(16 * s)), (90, 90, 90), cv2.FILLED)
+        fill = int(bar_w * pct / 100.0)
+        if fill > 0:
+            cv2.rectangle(frame, (bar_x, yy + int(4 * s)), (bar_x + fill, yy + int(16 * s)), color, cv2.FILLED)
 
 
 class FrameAnnotator:

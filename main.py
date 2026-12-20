@@ -23,6 +23,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--conf", type=float, help="detection confidence threshold")
     p.add_argument("--max-frames", type=int, help="only process the first N frames")
     p.add_argument("--no-radar", action="store_true", help="disable the top-down radar overlay")
+    p.add_argument("--cache", help="save/reuse detections+tracks in this .pkl (skips YOLO on re-runs)")
     p.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     return p.parse_args()
 
@@ -42,6 +43,8 @@ def main() -> None:
         cfg.conf = args.conf
     if args.max_frames is not None:
         cfg.max_frames = args.max_frames
+    if args.cache:
+        cfg.cache_path = args.cache
     if args.no_radar:
         cfg.radar = False
 

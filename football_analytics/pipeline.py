@@ -10,6 +10,7 @@ Two passes over the video:
 from __future__ import annotations
 
 import logging
+import pickle
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +23,7 @@ import yaml
 
 from .annotation import FrameAnnotator
 from .ball import interpolate_ball_positions, remove_ball_outliers
+from .camera_motion import CameraMotionEstimator
 from .constants import GOALKEEPER, PLAYER, REFEREE
 from .detection import FootballDetector
 from .possession import PossessionTracker
@@ -59,6 +61,8 @@ class PipelineConfig:
     pitch: PitchConfig = field(default_factory=PitchConfig)
     pitch_corners_px: list[list[float]] | None = None
     pitch_corners_m: list[list[float]] | None = None
+    camera_motion: bool = True  # compensate pan/zoom of broadcast cameras
+    cache_path: str | None = None  # pickle of pass-1 tracks, reused if it exists
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PipelineConfig:
@@ -103,6 +107,15 @@ def video_info(source: str) -> tuple[float, int, int, int]:
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     cap.release()
     return float(fps), w, h, n
+
+
+def _to_metres(
+    points: np.ndarray, transformer: ViewTransformer, to_first: np.ndarray | None
+) -> np.ndarray:
+    """Current-frame pixels -> (camera-motion compensated) frame-0 pixels -> pitch metres."""
+    if to_first is not None:
+        points = CameraMotionEstimator.apply(to_first, points)
+    return transformer.transform_points(points)
 
 
 def build_view_transformer(cfg: PipelineConfig) -> ViewTransformer | None:
@@ -161,24 +174,38 @@ def run_pipeline(
     fps, width, height, n_total = video_info(source)
     logger.info("Video %s: %dx%d @ %.1f fps, %d frames", source, width, height, fps, n_total)
 
-    detector = detector or FootballDetector(cfg.model, cfg.conf, cfg.imgsz, cfg.device)
-    tracker = PlayerTracker(frame_rate=round(fps))
-
-    # ---- Pass 1: detection + tracking -------------------------------------------------
+    # ---- Pass 1: detection + tracking (or reload from cache) ---------------------------
     tracks: list[sv.Detections] = []
     raw_balls: list[np.ndarray | None] = []
     crops: list[np.ndarray] = []
-    idx = 0
-    for batch in _batched(iter_frames(source, cfg.max_frames), cfg.batch_size):
-        for frame, dets in zip(batch, detector.detect_batch(batch)):
-            people, ball = tracker.update(dets)
-            tracks.append(people)
-            raw_balls.append(ball.xyxy[0].astype(np.float32) if len(ball) else None)
+    cache = Path(cfg.cache_path) if cfg.cache_path else None
+    if cache is not None and cache.exists():
+        with cache.open("rb") as fh:
+            tracks, raw_balls = pickle.load(fh)
+        logger.info("Loaded %d frames of tracks from cache %s", len(tracks), cache)
+        for idx, frame in enumerate(iter_frames(source, len(tracks))):
+            people = tracks[idx]
             if idx % cfg.team_sample_stride == 0 and len(people):
                 crops.extend(get_crops(frame, people[people.class_id == PLAYER]))
-            idx += 1
-        if idx % 100 < cfg.batch_size:
-            logger.info("Pass 1: %d frames", idx)
+    else:
+        detector = detector or FootballDetector(cfg.model, cfg.conf, cfg.imgsz, cfg.device)
+        tracker = PlayerTracker(frame_rate=round(fps))
+        idx = 0
+        for batch in _batched(iter_frames(source, cfg.max_frames), cfg.batch_size):
+            for frame, dets in zip(batch, detector.detect_batch(batch)):
+                people, ball = tracker.update(dets)
+                tracks.append(people)
+                raw_balls.append(ball.xyxy[0].astype(np.float32) if len(ball) else None)
+                if idx % cfg.team_sample_stride == 0 and len(people):
+                    crops.extend(get_crops(frame, people[people.class_id == PLAYER]))
+                idx += 1
+            if idx % 100 < cfg.batch_size:
+                logger.info("Pass 1: %d frames", idx)
+        if cache is not None:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            with cache.open("wb") as fh:
+                pickle.dump((tracks, raw_balls), fh)
+            logger.info("Saved tracks to cache %s", cache)
     n_frames = len(tracks)
     if n_frames == 0:
         raise RuntimeError("No frames read from video")
@@ -204,6 +231,7 @@ def run_pipeline(
     # ---- Pass 2: analytics + rendering -------------------------------------------------
     transformer = build_view_transformer(cfg)
     speed_estimator = SpeedEstimator(fps=fps, window=cfg.speed_window) if transformer else None
+    camera = CameraMotionEstimator() if (transformer is not None and cfg.camera_motion) else None
     possession = PossessionTracker(max_distance_px=cfg.possession_max_distance_px)
     annotator = FrameAnnotator(team_colors, referee_color=REFEREE_COLOR)
     radar_scale, radar_pad = 6.0, 30
@@ -232,7 +260,9 @@ def run_pipeline(
             holder = possession.update(ball_xy, feet[on_field], teams[on_field], ids[on_field])
 
             speeds: dict[int, float] = {}
-            feet_m = transformer.transform_points(feet) if transformer is not None else None
+            to_first = (camera.update(frame, people.xyxy if len(people) else None)
+                        if camera is not None else None)
+            feet_m = _to_metres(feet, transformer, to_first) if transformer is not None else None
             if speed_estimator is not None and feet_m is not None and on_field.any():
                 kmh, dist = speed_estimator.update(ids[on_field], feet_m[on_field])
                 speeds = {int(t): float(s) for t, s in zip(ids[on_field], kmh)}
@@ -242,7 +272,7 @@ def run_pipeline(
                                      possession.team_possession)
             if pitch_img is not None and feet_m is not None:
                 colors = [team_colors[t] if t >= 0 else REFEREE_COLOR for t in teams]
-                ball_m = transformer.transform_points(ball_xy[None])[0] if ball_xy is not None else None
+                ball_m = _to_metres(ball_xy[None], transformer, to_first)[0] if ball_xy is not None else None
                 radar = draw_radar(pitch_img, feet_m, colors, cfg.pitch, radar_scale, radar_pad, ball_m)
                 out = overlay_radar(out, radar)
             writer.write(out)

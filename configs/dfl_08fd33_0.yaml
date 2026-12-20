@@ -1,0 +1,35 @@
+# Example calibration for the DFL Bundesliga clip 08fd33_0.mp4 (Gladbach vs Wolfsburg).
+# The 4 points are on the FIRST frame: left / top / right / bottom of the centre circle area
+# (left & right of the circle, halfway line at the far touchline, bottom of the circle).
+# Camera pan/zoom after frame 0 is compensated by camera_motion.py.
+# Football analytics configuration. CLI flags override these values.
+
+# YOLO weights. "yolov8x.pt" (COCO) works out of the box: person -> player,
+# sports ball -> ball. A model fine-tuned on ball/goalkeeper/player/referee
+# (see scripts/train.py) also separates goalkeepers and referees.
+model: models/football-player-detection-v9.pt
+conf: 0.25
+imgsz: 1280
+device: null          # null = auto (GPU if available)
+batch_size: 8
+max_frames: null      # e.g. 300 for a quick test
+
+team_sample_stride: 10        # sample player crops every N frames to fit team colours
+ball_max_gap: 20              # interpolate ball over gaps up to N frames
+ball_max_jump_px: 150         # drop ball detections that jump further than this
+possession_max_distance_px: 70
+speed_window: 5               # frames between positions used for speed
+radar: true                   # top-down minimap (needs pitch_corners_px)
+
+pitch:
+  length: 105.0
+  width: 68.0
+
+# Homography from image pixels to pitch metres. Click 4 points of a known rectangle
+# on the first frame (order: top-left, top-right, bottom-right, bottom-left) and give
+# their real coordinates in metres. Leave null to disable speed, distance and radar.
+# Only valid for a fixed camera (tactical cam / drone); broadcast cameras pan and zoom.
+pitch_corners_px: [[708, 482], [886, 368], [1088, 478], [904, 529]]
+# pitch_corners_px: [[110, 1035], [265, 275], [910, 260], [1640, 915]]
+pitch_corners_m: [[43.35, 34], [52.5, 0], [61.65, 34], [52.5, 43.15]]
+# pitch_corners_m: [[0, 0], [0, 68], [23.32, 68], [23.32, 0]]

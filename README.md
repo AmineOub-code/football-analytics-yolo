@@ -2,22 +2,21 @@
 
 **Turn raw football broadcast footage into tactical insights: player tracking, team detection, ball possession, speed and a live 2D radar, all from a single video.**
 
-<!--
-  TODO: record a short demo (10–15 s) and save it as assets/demo.gif
-  e.g. ffmpeg -ss 00:00:05 -t 12 -i output.mp4 -vf "fps=12,scale=960:-1:flags=lanczos" assets/demo.gif
--->
 ![Demo](assets/demo.gif)
+
+<sub>Real output on a DFL Bundesliga broadcast clip (Gladbach vs Wolfsburg): tracked IDs, automatic team colours, ball carrier, live possession, speeds and a camera-compensated radar.</sub>
 
 ---
 
 ## Features
 
 - **Object detection**: players, goalkeepers, referees and the ball, using [Ultralytics YOLO](https://github.com/ultralytics/ultralytics). Works out of the box with COCO weights and gets better with a fine-tuned football model.
-- **Multi-object tracking**: [ByteTrack](https://arxiv.org/abs/2110.06864) (via `supervision`) gives every player a persistent ID across frames.
+- **Multi-object tracking**: [ByteTrack](https://arxiv.org/abs/2110.06864) (Roboflow `trackers`) gives every player a persistent ID across frames.
 - **Unsupervised team assignment**: jersey colours are extracted with per-crop KMeans (background removal), then clustered into 2 teams. Labels are no longer needed, and a per-ID majority vote keeps team assignment stable.
 - **Goalkeeper resolution**: each goalkeeper goes to the team whose players' centroid is nearest.
 - **Ball interpolation**: outlier rejection plus linear interpolation fill missed detections (motion blur, occlusions).
 - **Ball possession**: the nearest player within a distance threshold holds the ball, and possession % is tracked live for each team.
+- **Camera motion compensation**: broadcast cameras pan and zoom; frame-to-frame homographies estimated with optical flow on the pitch (players masked out) keep the pixel → metre mapping valid for the whole clip.
 - **Speed & distance**: a homography (pixels → metres) estimates each player's speed (km/h) and total distance covered.
 - **2D radar minimap**: a top-down view of the pitch with players coloured by team, overlaid on the video.
 
@@ -31,6 +30,8 @@ flowchart LR
     C --> E[Team classifier<br/>jersey colour KMeans]
     E --> F[Possession tracker]
     D --> F
+    A --> M[Camera motion<br/>optical flow]
+    M --> G
     C --> G[Homography<br/>pixels → metres]
     G --> H[Speed & distance]
     G --> I[2D radar]
@@ -65,10 +66,15 @@ Useful options:
 | `--conf` | Detection confidence threshold | `0.25` |
 | `--max-frames` | Process only the first N frames | all |
 | `--no-radar` | Disable the radar overlay | off |
+| `--cache` | Save detections + tracks to a `.pkl` and reuse them on the next run (skips YOLO) | off |
 
 > 💡 A GPU is strongly recommended. On CPU, use `--max-frames` and a lighter model (`yolov8n.pt`) for quick tests.
 
 ## Using a fine-tuned model
+
+**Fastest option:** use the YOLOv8x weights already trained on ball / goalkeeper / player / referee by Roboflow (`football-player-detection-v9.pt`, ~130 MB), linked from the [roboflow/sports](https://github.com/roboflow/sports) repository. Put them in `models/` (git-ignored) and pass `--model models/football-player-detection-v9.pt`.
+
+**Train your own:**
 
 COCO weights only know `person` and `sports ball`. For much better results (and separate goalkeeper and referee classes), fine-tune YOLO on the Roboflow [football-players-detection](https://universe.roboflow.com/roboflow-jvuqo/football-players-detection-3zvbc) dataset:
 
@@ -91,6 +97,31 @@ Good test footage comes from the **DFL – Bundesliga Data Shootout** competitio
 <https://www.kaggle.com/competitions/dfl-bundesliga-data-shootout/data>
 
 Download one or two `.mp4` clips (a Kaggle account is required) and put them in the project folder. Videos are git-ignored.
+
+## Results on real footage
+
+Tested on the first 10 s (250 frames, 1920×1080 @ 25 fps) of the DFL clip `08fd33_0.mp4` with `football-player-detection-v9.pt`:
+
+| Metric | Result |
+|---|---|
+| People on screen per frame | ~24 (22 players + referees) |
+| Distinct track IDs over 10 s | 26 → almost no ID switches |
+| Team colours found (no labels) | white (Gladbach) vs lime (Wolfsburg) ✅ |
+| Ball detected | 156 / 250 frames → **214 / 250** after interpolation |
+| Speeds | 5–20 km/h for jogging players, consistent through camera pans |
+| CPU time (2 cores, no GPU) | ~4.4 s/frame for YOLOv8x @1280; re-render from `--cache`: 15 s |
+
+Reproduce:
+
+```bash
+python main.py --source 08fd33_0.mp4 --target output.mp4 \
+  --config configs/dfl_08fd33_0.yaml --max-frames 250 --cache tracks.pkl
+```
+
+**Known limitations**
+- With plain COCO weights there is no referee/goalkeeper class: referees get a team colour. Use the fine-tuned weights.
+- The initial calibration is manual (4 points on the first frame). Accuracy drops far from those points and during hard cuts/replays.
+- Possession uses a pixel distance threshold, so it is less reliable when the camera zooms in a lot.
 
 ## Pitch calibration (speed, distance & radar)
 
@@ -118,7 +149,7 @@ pitch_corners_m:
 
 To read pixel coordinates, open a frame in any image editor or use a quick OpenCV mouse callback. If `pitch_corners_px` is `null`, speed and radar are skipped and the rest of the pipeline still runs.
 
-> Calibration assumes a mostly static camera. Automatic homography is on the roadmap.
+The points do not have to be a rectangle: any 4 known pitch points work (see `configs/dfl_08fd33_0.yaml`, which uses the centre circle and the halfway line). Calibrate on the **first frame**; camera pan/zoom afterwards is compensated automatically (`camera_motion: true`).
 
 ## Project structure
 
@@ -126,6 +157,7 @@ To read pixel coordinates, open a frame in any image editor or use a quick OpenC
 football-analytics-yolo/
 ├── main.py                     # CLI entry point
 ├── config.yaml                 # Model, thresholds, pitch calibration
+├── configs/                    # Example calibrations for real clips
 ├── football_analytics/
 │   ├── constants.py            # Class IDs
 │   ├── detection.py            # YOLO wrapper (COCO / fine-tuned)
@@ -134,6 +166,7 @@ football-analytics-yolo/
 │   ├── ball.py                 # Ball outlier removal + interpolation
 │   ├── possession.py           # Ball possession logic
 │   ├── view_transformer.py     # Homography pixels → metres
+│   ├── camera_motion.py        # Pan/zoom compensation (optical flow)
 │   ├── speed.py                # Speed & distance estimation
 │   ├── radar.py                # 2D pitch minimap
 │   ├── annotation.py           # Frame drawing (OpenCV)
@@ -157,7 +190,7 @@ The tests use synthetic data only (generated frames, coloured crops, simulated t
 
 ## Roadmap
 
-- [ ] **Automatic homography**: train a pitch keypoint detection model (YOLO-pose) so calibration no longer needs hand-picked points, and camera movement is handled.
+- [ ] **Automatic homography**: train a pitch keypoint detection model (YOLO-pose) so the initial calibration no longer needs hand-picked points.
 - [ ] **Better team clustering**: use SigLIP embeddings with UMAP and KMeans instead of raw colours, for more robustness to lighting and similar kits.
 - [ ] **Event detection**: passes, shots and interceptions from ball and possession dynamics.
 - [ ] Heatmaps and per-player statistics export (CSV / JSON).

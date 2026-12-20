@@ -22,6 +22,9 @@ dist/
 
 # Training / data
 runs/
+models/
+output_videos/
+*.pkl
 datasets/
 
 # Secrets
