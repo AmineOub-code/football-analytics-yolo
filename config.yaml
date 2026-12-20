@@ -1,0 +1,31 @@
+# Football analytics configuration. CLI flags override these values.
+
+# YOLO weights. "yolov8x.pt" (COCO) works out of the box: person -> player,
+# sports ball -> ball. A model fine-tuned on ball/goalkeeper/player/referee
+# (see scripts/train.py) also separates goalkeepers and referees.
+model: yolov8x.pt
+conf: 0.25
+imgsz: 1280
+device: null          # null = auto (GPU if available)
+batch_size: 8
+max_frames: null      # e.g. 300 for a quick test
+
+team_sample_stride: 10        # sample player crops every N frames to fit team colours
+ball_max_gap: 20              # interpolate ball over gaps up to N frames
+ball_max_jump_px: 150         # drop ball detections that jump further than this
+possession_max_distance_px: 70
+speed_window: 5               # frames between positions used for speed
+radar: true                   # top-down minimap (needs pitch_corners_px)
+
+pitch:
+  length: 105.0
+  width: 68.0
+
+# Homography from image pixels to pitch metres. Click 4 points of a known rectangle
+# on the first frame (order: top-left, top-right, bottom-right, bottom-left) and give
+# their real coordinates in metres. Leave null to disable speed, distance and radar.
+# Only valid for a fixed camera (tactical cam / drone); broadcast cameras pan and zoom.
+pitch_corners_px: null
+# pitch_corners_px: [[110, 1035], [265, 275], [910, 260], [1640, 915]]
+pitch_corners_m: null
+# pitch_corners_m: [[0, 0], [0, 68], [23.32, 68], [23.32, 0]]
