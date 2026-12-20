@@ -1,5 +1,7 @@
 # ⚽ Football Analytics with YOLO
 
+[![CI](https://github.com/AmineOub-code/football-analytics-yolo/actions/workflows/ci.yml/badge.svg)](https://github.com/AmineOub-code/football-analytics-yolo/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-green)
+
 **Turn raw football broadcast footage into tactical insights: player tracking, team detection, ball possession, speed and a live 2D radar, all from a single video.**
 
 ![Demo](assets/demo.gif)
@@ -49,7 +51,7 @@ The pipeline runs in **two passes**:
 ## Quickstart
 
 ```bash
-git clone https://github.com/<your-username>/football-analytics-yolo.git
+git clone https://github.com/AmineOub-code/football-analytics-yolo.git
 cd football-analytics-yolo
 pip install -r requirements.txt
 
@@ -200,8 +202,8 @@ The tests use synthetic data only (generated frames, coloured crops, simulated t
 
 **Amine Oubraim**: engineer (ENSAM) specialising in applied AI, from R&D to real-world use.
 
-- LinkedIn: [linkedin.com/in/your-profile](https://www.linkedin.com/in/your-profile)
-- GitHub: [github.com/your-username](https://github.com/your-username)
+- LinkedIn: [linkedin.com/in/amine-o-11769a202](https://www.linkedin.com/in/amine-o-11769a202/)
+- GitHub: [github.com/AmineOub-code](https://github.com/AmineOub-code)
 
 ## License
 
