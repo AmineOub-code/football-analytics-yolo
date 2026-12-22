@@ -107,7 +107,7 @@ Tested on the first 10 s (250 frames, 1920×1080 @ 25 fps) of the DFL clip `08fd
 | Metric | Result |
 |---|---|
 | People on screen per frame | ~24 (22 players + referees) |
-| Distinct track IDs over 10 s | 26 → almost no ID switches |
+| Distinct track IDs over 10 s | 26 for ~24 people (a plain count: no ground truth, so no MOTA / IDF1) |
 | Team colours found (no labels) | white (Gladbach) vs lime (Wolfsburg) ✅ |
 | Ball detected | 156 / 250 frames → **214 / 250** after interpolation |
 | Speeds | 5–20 km/h for jogging players, consistent through camera pans |
@@ -207,4 +207,6 @@ The tests use synthetic data only (generated frames, coloured crops, simulated t
 
 ## License
 
-This project is released under the [MIT License](LICENSE).
+The code of this repository is released under the [MIT License](LICENSE).
+
+It depends on [Ultralytics](https://github.com/ultralytics/ultralytics), which is not included here and is licensed under **AGPL-3.0**. If you distribute this project together with Ultralytics, or offer it as a network service, the AGPL-3.0 terms (or an Ultralytics commercial licence) apply to the whole. The model weights have their own terms.
