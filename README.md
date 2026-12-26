@@ -2,11 +2,13 @@
 
 [![CI](https://github.com/AmineOub-code/football-analytics-yolo/actions/workflows/ci.yml/badge.svg)](https://github.com/AmineOub-code/football-analytics-yolo/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
-**Turn raw football broadcast footage into tactical insights: player tracking, team detection, ball possession, speed and a live 2D radar, all from a single video.**
+**From one broadcast video: track the players, tell the teams apart, estimate ball possession and speed, and draw a 2D radar of the pitch.**
 
 ![Demo](assets/demo.gif)
 
 <sub>Real output on a DFL Bundesliga broadcast clip (Gladbach vs Wolfsburg): tracked IDs, automatic team colours, ball carrier, live possession, speeds and a camera-compensated radar.</sub>
+
+**What to know first.** Tested on one 10 s clip: 26 track IDs for about 24 people, with no ground truth to compute a tracking score. It is not real time without a GPU (about 4.4 s per frame on 2 CPU cores), and the pitch calibration is manual (4 points on the first frame). [Results and limits](#results-on-real-footage).
 
 ---
 
